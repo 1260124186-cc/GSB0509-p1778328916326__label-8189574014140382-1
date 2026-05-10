@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
+import { useNavigate } from 'react-router-dom'
 import apiClient from '../api/client'
 import DataTable from '../components/DataTable'
 import Modal from '../components/Modal'
@@ -25,10 +26,29 @@ interface Driver {
   name: string
 }
 
+interface MaintenanceReminder {
+  id: number
+  reminder_no: string
+  plate_number: string
+  plan_name: string
+  urgency: string
+  remaining_mileage: number
+  status: string
+}
+
+const urgencyMap: Record<string, { label: string; bgColor: string; textColor: string }> = {
+  overdue: { label: '已过期', bgColor: 'bg-red-50', textColor: 'text-red-700 border-red-200' },
+  high: { label: '紧急', bgColor: 'bg-orange-50', textColor: 'text-orange-700 border-orange-200' },
+  medium: { label: '中等', bgColor: 'bg-yellow-50', textColor: 'text-yellow-700 border-yellow-200' },
+  low: { label: '正常', bgColor: 'bg-green-50', textColor: 'text-green-700 border-green-200' },
+}
+
 export default function Dispatch() {
+  const navigate = useNavigate()
   const [records, setRecords] = useState<DispatchRecord[]>([])
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [drivers, setDrivers] = useState<Driver[]>([])
+  const [reminders, setReminders] = useState<MaintenanceReminder[]>([])
   const [loading, setLoading] = useState(true)
   const [modalOpen, setModalOpen] = useState(false)
   const [form, setForm] = useState({
@@ -46,14 +66,22 @@ export default function Dispatch() {
 
   const fetchData = async () => {
     try {
-      const [dispatchRes, vehicleRes, driverRes] = await Promise.all([
+      const [dispatchRes, vehicleRes, driverRes, reminderRes] = await Promise.all([
         apiClient.get('/dispatch'),
         apiClient.get('/vehicles'),
         apiClient.get('/drivers'),
+        apiClient.get('/maintenance-reminders?status=pending'),
       ])
       if (dispatchRes.data.code === 200) setRecords(dispatchRes.data.data || [])
       if (vehicleRes.data.code === 200) setVehicles(vehicleRes.data.data || [])
       if (driverRes.data.code === 200) setDrivers(driverRes.data.data || [])
+      if (reminderRes.data.code === 200) {
+        const allReminders = reminderRes.data.data || []
+        const urgentReminders = allReminders.filter(
+          (r: MaintenanceReminder) => r.urgency === 'overdue' || r.urgency === 'high' || r.urgency === 'medium'
+        )
+        setReminders(urgentReminders.slice(0, 5))
+      }
     } finally {
       setLoading(false)
     }
@@ -95,6 +123,57 @@ export default function Dispatch() {
           + 新建调度
         </button>
       </div>
+
+      {reminders.length > 0 && (
+        <div className="bg-white rounded-xl shadow-sm p-5">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <span className="text-xl">⚠️</span>
+              <h3 className="text-lg font-semibold text-gray-800">维保提醒</h3>
+              <span className="bg-red-100 text-red-700 px-2 py-0.5 rounded-full text-xs font-medium">
+                {reminders.length} 条待处理
+              </span>
+            </div>
+            <button
+              onClick={() => navigate('/maintenance')}
+              className="text-sm text-primary-600 hover:text-primary-700 font-medium"
+            >
+              查看全部 →
+            </button>
+          </div>
+          <div className="space-y-2">
+            {reminders.map((reminder) => {
+              const urgency = urgencyMap[reminder.urgency]
+              return (
+                <div
+                  key={reminder.id}
+                  className={`flex items-center justify-between p-3 rounded-lg border ${urgency?.bgColor || 'bg-gray-50'} ${urgency?.textColor || 'border-gray-200'}`}
+                >
+                  <div className="flex items-center gap-3">
+                    <span className={`px-2 py-1 rounded text-xs font-medium ${urgency?.bgColor || 'bg-gray-100'} ${urgency?.textColor || 'text-gray-700'}`}>
+                      {urgency?.label || reminder.urgency}
+                    </span>
+                    <div>
+                      <p className="font-medium text-sm">
+                        {reminder.plate_number} - {reminder.plan_name}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        剩余里程: {reminder.remaining_mileage.toLocaleString()} km
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => navigate('/maintenance')}
+                    className="text-xs px-3 py-1 bg-white border rounded-lg hover:bg-gray-50 transition-colors"
+                  >
+                    处理
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       <DataTable columns={columns} data={records} loading={loading} />
 
@@ -159,4 +238,3 @@ export default function Dispatch() {
     </div>
   )
 }
-

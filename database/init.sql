@@ -236,6 +236,54 @@ CREATE TABLE `vehicle_fuel_subsidy` (
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 维保计划表
+DROP TABLE IF EXISTS `maintenance_plan`;
+CREATE TABLE `maintenance_plan` (
+    `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `plan_no` VARCHAR(50) NOT NULL UNIQUE,
+    `vehicle_id` INT NOT NULL,
+    `plan_name` VARCHAR(200) NOT NULL,
+    `maintenance_type` ENUM('routine', 'major', 'inspection', 'other') NOT NULL DEFAULT 'routine',
+    `description` TEXT,
+    `interval_mileage` DECIMAL(10,2) NOT NULL,
+    `last_mileage` DECIMAL(10,2) DEFAULT 0,
+    `next_mileage` DECIMAL(10,2) DEFAULT 0,
+    `estimated_cost` DECIMAL(10,2) DEFAULT 0,
+    `status` ENUM('active', 'inactive', 'completed') DEFAULT 'active',
+    `created_by` INT,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_vehicle_id (`vehicle_id`),
+    INDEX idx_status (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 维保提醒表
+DROP TABLE IF EXISTS `maintenance_reminder`;
+CREATE TABLE `maintenance_reminder` (
+    `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `reminder_no` VARCHAR(50) NOT NULL UNIQUE,
+    `plan_id` INT NOT NULL,
+    `vehicle_id` INT NOT NULL,
+    `plan_name` VARCHAR(200) NOT NULL,
+    `maintenance_type` ENUM('routine', 'major', 'inspection', 'other') NOT NULL,
+    `current_mileage` DECIMAL(10,2) NOT NULL,
+    `due_mileage` DECIMAL(10,2) NOT NULL,
+    `remaining_mileage` DECIMAL(10,2) NOT NULL,
+    `urgency` ENUM('low', 'medium', 'high', 'overdue') DEFAULT 'low',
+    `status` ENUM('pending', 'in_progress', 'completed', 'dismissed') DEFAULT 'pending',
+    `estimated_cost` DECIMAL(10,2) DEFAULT 0,
+    `actual_cost` DECIMAL(10,2) DEFAULT 0,
+    `reminder_date` DATE,
+    `completed_date` DATE,
+    `remark` VARCHAR(500),
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_vehicle_id (`vehicle_id`),
+    INDEX idx_plan_id (`plan_id`),
+    INDEX idx_status (`status`),
+    INDEX idx_urgency (`urgency`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 初始化数据
 -- 插入管理员账号 (密码: admin123)
 INSERT INTO `users` (`username`, `password`, `role`, `name`) VALUES
@@ -289,5 +337,13 @@ INSERT INTO `vehicle_expense` (`expense_no`, `vehicle_id`, `expense_type`, `expe
 ('EXP202601001', 1, 'fuel', CURDATE(), 1250.00, '加油费用'),
 ('EXP202601002', 3, 'toll', CURDATE(), 280.00, '高速过路费'),
 ('EXP202601003', 2, 'parking', CURDATE(), 150.00, '停车费');
+
+-- 插入维保计划示例数据
+INSERT INTO `maintenance_plan` (`plan_no`, `vehicle_id`, `plan_name`, `maintenance_type`, `description`, `interval_mileage`, `last_mileage`, `next_mileage`, `estimated_cost`, `status`, `created_by`) VALUES
+('MP202508001', 1, '常规保养-每5000公里', 'routine', '更换机油、机滤、空滤', 5000, 50000, 55000, 500.00, 'active', 1),
+('MP202508002', 2, '常规保养-每5000公里', 'routine', '更换机油、机滤、空滤', 5000, 35000, 40000, 500.00, 'active', 1),
+('MP202508003', 3, '常规保养-每5000公里', 'routine', '更换机油、机滤、空滤', 5000, 115000, 120000, 500.00, 'active', 1),
+('MP202508004', 4, '大保养-每30000公里', 'major', '更换机油、机滤、空滤、火花塞、变速箱油', 30000, 60000, 90000, 2500.00, 'active', 1),
+('MP202508005', 1, '年度安全检查', 'inspection', '全面安全检查，包括刹车、轮胎、灯光等', 15000, 50000, 65000, 300.00, 'active', 1);
 
 SET FOREIGN_KEY_CHECKS = 1;
