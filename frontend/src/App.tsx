@@ -9,6 +9,7 @@ import Drivers from './pages/Drivers'
 import Dispatch from './pages/Dispatch'
 import Expenses from './pages/Expenses'
 import Fueling from './pages/Fueling'
+import MaintenancePlan from './pages/MaintenancePlan'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { token } = useAuthStore()
@@ -38,6 +39,7 @@ function App() {
           <Route path="dispatch" element={<Dispatch />} />
           <Route path="expenses" element={<Expenses />} />
           <Route path="fueling" element={<Fueling />} />
+          <Route path="maintenance-plan" element={<MaintenancePlan />} />
         </Route>
       </Routes>
     </ErrorBoundary>

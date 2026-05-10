@@ -187,6 +187,41 @@ CREATE TABLE `vehicle_maintenance` (
     `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 维保计划表
+DROP TABLE IF EXISTS `maintenance_plan`;
+CREATE TABLE `maintenance_plan` (
+    `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `plan_no` VARCHAR(50) NOT NULL UNIQUE,
+    `vehicle_id` INT NOT NULL,
+    `plan_name` VARCHAR(200) NOT NULL,
+    `maintenance_type` ENUM('oil_change', 'tire_rotation', 'brake_check', 'filter_replace', 'coolant_check', 'comprehensive', 'other') NOT NULL,
+    `mileage_interval` INT NOT NULL,
+    `last_mileage` DECIMAL(10,2) DEFAULT 0,
+    `next_mileage` DECIMAL(10,2) NOT NULL,
+    `status` ENUM('active', 'paused', 'completed') DEFAULT 'active',
+    `remark` VARCHAR(500),
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 维保提醒表
+DROP TABLE IF EXISTS `maintenance_reminder`;
+CREATE TABLE `maintenance_reminder` (
+    `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `reminder_no` VARCHAR(50) NOT NULL UNIQUE,
+    `plan_id` INT NOT NULL,
+    `vehicle_id` INT NOT NULL,
+    `plan_name` VARCHAR(200) NOT NULL,
+    `maintenance_type` ENUM('oil_change', 'tire_rotation', 'brake_check', 'filter_replace', 'coolant_check', 'comprehensive', 'other') NOT NULL,
+    `trigger_mileage` DECIMAL(10,2) NOT NULL,
+    `current_mileage` DECIMAL(10,2) DEFAULT 0,
+    `status` ENUM('pending', 'notified', 'completed', 'ignored') DEFAULT 'pending',
+    `remind_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `completed_at` DATETIME,
+    `remark` VARCHAR(500),
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 储值单
 DROP TABLE IF EXISTS `vehicle_prepaid`;
 CREATE TABLE `vehicle_prepaid` (
@@ -267,6 +302,21 @@ INSERT INTO `vehicle` (`plate_number`, `brand`, `model`, `color`, `status`, `fue
 ('京B·67890', '丰田', '凯美瑞', '白色', 'available', '汽油', 38000, '接待用车'),
 ('京C·11111', '五菱', '宏光S', '银色', 'in_use', '汽油', 120000, '货运面包车'),
 ('京D·22222', '本田', '雅阁', '黑色', 'maintenance', '汽油', 65000, '维修中');
+
+-- 插入维保计划
+INSERT INTO `maintenance_plan` (`plan_no`, `vehicle_id`, `plan_name`, `maintenance_type`, `mileage_interval`, `last_mileage`, `next_mileage`, `status`, `remark`) VALUES
+('MP202501001', 1, '机油更换计划', 'oil_change', 10000, 42000, 52000, 'active', '每1万公里更换机油'),
+('MP202501002', 2, '轮胎轮换计划', 'tire_rotation', 20000, 18000, 38000, 'active', '每2万公里轮换轮胎'),
+('MP202501003', 3, '综合保养计划', 'comprehensive', 30000, 90000, 120000, 'active', '每3万公里综合保养'),
+('MP202501004', 1, '刹车检查计划', 'brake_check', 25000, 27000, 52000, 'active', '每2.5万公里检查刹车'),
+('MP202501005', 4, '滤芯更换计划', 'filter_replace', 15000, 50000, 65000, 'active', '每1.5万公里更换滤芯');
+
+-- 插入维保提醒
+INSERT INTO `maintenance_reminder` (`reminder_no`, `plan_id`, `vehicle_id`, `plan_name`, `maintenance_type`, `trigger_mileage`, `current_mileage`, `status`, `remark`) VALUES
+('MR202601001', 1, 1, '机油更换计划', 'oil_change', 52000, 52000, 'pending', '已到达保养里程'),
+('MR202601002', 3, 3, '综合保养计划', 'comprehensive', 120000, 120000, 'pending', '已到达保养里程'),
+('MR202601003', 4, 1, '刹车检查计划', 'brake_check', 52000, 52000, 'pending', '已到达检查里程'),
+('MR202601004', 2, 2, '轮胎轮换计划', 'tire_rotation', 38000, 38000, 'pending', '已到达轮换里程');
 
 -- 插入部门负责人
 UPDATE `department` SET `manager_id` = 1 WHERE `name` = '行政部';

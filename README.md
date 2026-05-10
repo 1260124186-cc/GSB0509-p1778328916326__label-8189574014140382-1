@@ -2,7 +2,7 @@
 
 ## 🧭 Project Type
 
-**A) FULLSTACK_WEB** (frontend + backend + database)
+**A) FULLSTACK\_WEB** (frontend + backend + database)
 
 ## 🚀 How to Run (QA)
 
@@ -14,19 +14,19 @@ docker compose up
 
 ## Services
 
-| Service | URL | 说明 |
-|---------|-----|------|
-| Frontend | http://localhost:8081 | 登录页面 |
-| Backend API | http://localhost:8080/api | REST API |
-| Database | localhost:3307 | MySQL 8.0 |
+| Service     | URL                         | 说明        |
+| ----------- | --------------------------- | --------- |
+| Frontend    | <http://localhost:8081>     | 登录页面      |
+| Backend API | <http://localhost:8080/api> | REST API  |
+| Database    | localhost:3307              | MySQL 8.0 |
 
 ## 测试账号
 
-| 用户名 | 密码 | 角色 |
-|--------|------|------|
-| admin | admin123 | 管理员 |
+| 用户名        | 密码       | 角色  |
+| ---------- | -------- | --- |
+| admin      | admin123 | 管理员 |
 | dispatcher | admin123 | 调度员 |
-| driver1 | admin123 | 司机 |
+| driver1    | admin123 | 司机  |
 
 ## 功能模块
 
@@ -50,20 +50,21 @@ docker compose up
 
 系统启动后自动初始化以下数据：
 
-| 数据类型 | 数量 | 说明 |
-|----------|------|------|
-| 车辆 | 4辆 | 可用2辆、使用中1辆、维修中1辆 |
-| 司机 | 3人 | 张司机、李司机、王司机 |
-| 费用记录 | 16条 | 最近6个月的费用数据 |
-| 用户账号 | 4个 | admin、dispatcher、driver1、employee1 |
+| 数据类型 | 数量  | 说明                                 |
+| ---- | --- | ---------------------------------- |
+| 车辆   | 4辆  | 可用2辆、使用中1辆、维修中1辆                   |
+| 司机   | 3人  | 张司机、李司机、王司机                        |
+| 费用记录 | 16条 | 最近6个月的费用数据                         |
+| 用户账号 | 4个  | admin、dispatcher、driver1、employee1 |
 
 仪表盘图表数据均来源于数据库真实数据：
+
 - **饼图**：显示车辆状态分布（可用/使用中/维修中/已报废）
 - **柱状图**：显示最近6个月的费用统计
 
 ## 验证步骤
 
-1. 访问 http://localhost:8081 查看登录页
+1. 访问 <http://localhost:8081> 查看登录页
 2. 使用 admin/admin123 登录
 3. 查看仪表盘数据（统计卡片、饼图、柱状图）
 4. 进入车辆管理验证车辆数量与状态
@@ -83,13 +84,14 @@ services:
 
 位于 `evidence/screenshots/` 目录：
 
-| 文件 | 内容 |
-|------|------|
-| `01_login_page.png` | 登录页面 |
+| 文件                             | 内容       |
+| ------------------------------ | -------- |
+| `01_login_page.png`            | 登录页面     |
 | `10_dashboard_with_charts.png` | 仪表盘（含图表） |
-| `03_vehicles.png` | 车辆管理页面 |
-| `04_drivers.png` | 司机管理页面 |
-| `05_dispatch.png` | 调度管理页面 |
-| `09_expenses_with_data.png` | 费用管理页面 |
-| `07_fueling.png` | 加油记录页面 |
-| `08_fueling_modal.png` | 添加功能弹窗 |
+| `03_vehicles.png`              | 车辆管理页面   |
+| `04_drivers.png`               | 司机管理页面   |
+| `05_dispatch.png`              | 调度管理页面   |
+| `09_expenses_with_data.png`    | 费用管理页面   |
+| `07_fueling.png`               | 加油记录页面   |
+| `08_fueling_modal.png`         | 添加功能弹窗   |
+
