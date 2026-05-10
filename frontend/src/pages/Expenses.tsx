@@ -1,5 +1,17 @@
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+} from 'recharts'
 import apiClient from '../api/client'
 import DataTable from '../components/DataTable'
 import Modal from '../components/Modal'
@@ -22,11 +34,15 @@ interface Vehicle {
 const expenseTypeMap: Record<string, string> = {
   insurance: '保险费',
   annual_review: '年检费',
-  toll: '过路费',
+  fuel: '加油费',
+  maintenance: '维保费',
   parking: '停车费',
+  toll: '过路费',
   repair: '违章罚款',
   other: '其他',
 }
+
+const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#84cc16']
 
 export default function Expenses() {
   const [records, setRecords] = useState<ExpenseRecord[]>([])
@@ -73,6 +89,25 @@ export default function Expenses() {
     }
   }
 
+  const maintenanceRecords = records.filter((r) => r.expense_type === 'maintenance' || r.expense_type === 'repair')
+  const maintenanceTotal = maintenanceRecords.reduce((sum, r) => sum + Number(r.amount), 0)
+  const totalExpenses = records.reduce((sum, r) => sum + Number(r.amount), 0)
+
+  const typeExpenseData = Object.entries(
+    records.reduce<Record<string, number>>((acc, r) => {
+      const type = expenseTypeMap[r.expense_type] || r.expense_type
+      acc[type] = (acc[type] || 0) + Number(r.amount)
+      return acc
+    }, {})
+  ).map(([name, value]) => ({ name, value: Math.round(value * 100) / 100 }))
+
+  const vehicleExpenseData = Object.entries(
+    maintenanceRecords.reduce<Record<string, number>>((acc, r) => {
+      acc[r.plate_number] = (acc[r.plate_number] || 0) + Number(r.amount)
+      return acc
+    }, {})
+  ).map(([name, value]) => ({ name, value: Math.round(value * 100) / 100 }))
+
   const columns = [
     { key: 'expense_no', title: '费用单号' },
     { key: 'plate_number', title: '车牌号' },
@@ -96,6 +131,61 @@ export default function Expenses() {
         >
           + 添加费用
         </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="bg-white rounded-xl shadow-sm p-6">
+          <p className="text-gray-500 text-sm mb-1">总费用</p>
+          <p className="text-2xl font-bold text-gray-800">¥{totalExpenses.toFixed(2)}</p>
+        </div>
+        <div className="bg-white rounded-xl shadow-sm p-6">
+          <p className="text-gray-500 text-sm mb-1">维保费用</p>
+          <p className="text-2xl font-bold text-orange-600">¥{maintenanceTotal.toFixed(2)}</p>
+        </div>
+        <div className="bg-white rounded-xl shadow-sm p-6">
+          <p className="text-gray-500 text-sm mb-1">维保占比</p>
+          <p className="text-2xl font-bold text-indigo-600">{totalExpenses > 0 ? ((maintenanceTotal / totalExpenses) * 100).toFixed(1) : 0}%</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-xl shadow-sm p-6">
+          <h3 className="text-lg font-semibold text-gray-800 mb-4">费用类型分布</h3>
+          <ResponsiveContainer width="100%" height={280}>
+            <PieChart>
+              <Pie
+                data={typeExpenseData}
+                cx="50%"
+                cy="50%"
+                innerRadius={50}
+                outerRadius={90}
+                dataKey="value"
+                label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+              >
+                {typeExpenseData.map((_, index) => (
+                  <Cell key={index} fill={COLORS[index % COLORS.length]} />
+                ))}
+              </Pie>
+              <Tooltip formatter={(value: number) => `¥${value.toFixed(2)}`} />
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
+        <div className="bg-white rounded-xl shadow-sm p-6">
+          <h3 className="text-lg font-semibold text-gray-800 mb-4">各车辆维保费用</h3>
+          {vehicleExpenseData.length > 0 ? (
+            <ResponsiveContainer width="100%" height={280}>
+              <BarChart data={vehicleExpenseData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                <XAxis dataKey="name" />
+                <YAxis />
+                <Tooltip formatter={(value: number) => `¥${value.toFixed(2)}`} />
+                <Bar dataKey="value" fill="#f59e0b" radius={[4, 4, 0, 0]} name="维保费用" />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="flex items-center justify-center h-[280px] text-gray-400">暂无维保费用数据</div>
+          )}
+        </div>
       </div>
 
       <DataTable columns={columns} data={records} loading={loading} />

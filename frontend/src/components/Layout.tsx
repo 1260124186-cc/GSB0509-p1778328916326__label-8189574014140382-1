@@ -9,6 +9,7 @@ const navItems = [
   { path: '/dispatch', label: '调度管理', icon: '📅' },
   { path: '/expenses', label: '费用管理', icon: '💰' },
   { path: '/fueling', label: '加油记录', icon: '⛽' },
+  { path: '/maintenance-plan', label: '维保计划', icon: '🔧' },
 ]
 
 export default function Layout() {

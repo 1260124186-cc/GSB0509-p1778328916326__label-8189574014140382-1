@@ -25,10 +25,40 @@ interface Driver {
   name: string
 }
 
+interface MaintenanceReminder {
+  id: number
+  reminder_no: string
+  plate_number: string
+  plan_name: string
+  maintenance_type: string
+  trigger_mileage: number
+  current_mileage: number
+  status: string
+  remark: string
+}
+
+const maintenanceTypeMap: Record<string, string> = {
+  oil_change: '机油更换',
+  tire_rotation: '轮胎轮换',
+  brake_check: '刹车检查',
+  filter_replace: '滤芯更换',
+  coolant_check: '冷却液检查',
+  comprehensive: '综合保养',
+  other: '其他',
+}
+
+const reminderStatusMap: Record<string, string> = {
+  pending: '待处理',
+  notified: '已通知',
+  completed: '已完成',
+  ignored: '已忽略',
+}
+
 export default function Dispatch() {
   const [records, setRecords] = useState<DispatchRecord[]>([])
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [drivers, setDrivers] = useState<Driver[]>([])
+  const [reminders, setReminders] = useState<MaintenanceReminder[]>([])
   const [loading, setLoading] = useState(true)
   const [modalOpen, setModalOpen] = useState(false)
   const [form, setForm] = useState({
@@ -46,16 +76,30 @@ export default function Dispatch() {
 
   const fetchData = async () => {
     try {
-      const [dispatchRes, vehicleRes, driverRes] = await Promise.all([
+      const [dispatchRes, vehicleRes, driverRes, reminderRes] = await Promise.all([
         apiClient.get('/dispatch'),
         apiClient.get('/vehicles'),
         apiClient.get('/drivers'),
+        apiClient.get('/maintenance-reminders'),
       ])
       if (dispatchRes.data.code === 200) setRecords(dispatchRes.data.data || [])
       if (vehicleRes.data.code === 200) setVehicles(vehicleRes.data.data || [])
       if (driverRes.data.code === 200) setDrivers(driverRes.data.data || [])
+      if (reminderRes.data.code === 200) setReminders((reminderRes.data.data || []).filter((r: MaintenanceReminder) => r.status === 'pending'))
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleReminderStatus = async (id: number, status: string) => {
+    try {
+      const res = await apiClient.put('/maintenance-reminders', { id, status })
+      if (res.data.code === 200) {
+        toast.success('状态更新成功')
+        fetchData()
+      }
+    } catch {
+      // handled by interceptor
     }
   }
 
@@ -84,6 +128,48 @@ export default function Dispatch() {
     { key: 'purpose', title: '用途' },
   ]
 
+  const reminderColumns = [
+    { key: 'reminder_no', title: '提醒编号' },
+    { key: 'plate_number', title: '车牌号' },
+    { key: 'plan_name', title: '计划名称' },
+    {
+      key: 'maintenance_type',
+      title: '维保类型',
+      render: (value: unknown) => <>{maintenanceTypeMap[value as string] || value}</>,
+    },
+    {
+      key: 'trigger_mileage',
+      title: '触发里程',
+      render: (value: unknown) => <>{Number(value).toLocaleString()} km</>,
+    },
+    {
+      key: 'status',
+      title: '状态',
+      render: (value: unknown, record: MaintenanceReminder) => {
+        const status = value as string
+        return (
+          <span className="flex items-center gap-2">
+            <span className="px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-700">
+              {reminderStatusMap[status] || status}
+            </span>
+            <button
+              onClick={() => handleReminderStatus(record.id, 'completed')}
+              className="text-xs text-green-600 hover:text-green-800 underline"
+            >
+              完成
+            </button>
+            <button
+              onClick={() => handleReminderStatus(record.id, 'ignored')}
+              className="text-xs text-gray-500 hover:text-gray-700 underline"
+            >
+              忽略
+            </button>
+          </span>
+        )
+      },
+    },
+  ]
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -95,6 +181,16 @@ export default function Dispatch() {
           + 新建调度
         </button>
       </div>
+
+      {reminders.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+          <div className="flex items-center gap-2 mb-3">
+            <span className="text-lg">🔔</span>
+            <h3 className="font-semibold text-amber-800">维保提醒 ({reminders.length})</h3>
+          </div>
+          <DataTable columns={reminderColumns} data={reminders} />
+        </div>
+      )}
 
       <DataTable columns={columns} data={records} loading={loading} />
 
