@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
+import { Link } from 'react-router-dom'
 import apiClient from '../api/client'
 import DataTable from '../components/DataTable'
 import Modal from '../components/Modal'
@@ -25,10 +26,28 @@ interface Driver {
   name: string
 }
 
+interface MaintenanceReminder {
+  id: number
+  reminder_no: string
+  plate_number: string
+  maintenance_type: string
+  maintenance_item: string
+  priority: string
+  status: string
+}
+
+const priorityColorMap: Record<string, string> = {
+  low: 'bg-green-100 text-green-700 border-green-200',
+  medium: 'bg-yellow-100 text-yellow-700 border-yellow-200',
+  high: 'bg-orange-100 text-orange-700 border-orange-200',
+  urgent: 'bg-red-100 text-red-700 border-red-200',
+}
+
 export default function Dispatch() {
   const [records, setRecords] = useState<DispatchRecord[]>([])
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [drivers, setDrivers] = useState<Driver[]>([])
+  const [maintenanceReminders, setMaintenanceReminders] = useState<MaintenanceReminder[]>([])
   const [loading, setLoading] = useState(true)
   const [modalOpen, setModalOpen] = useState(false)
   const [form, setForm] = useState({
@@ -46,14 +65,16 @@ export default function Dispatch() {
 
   const fetchData = async () => {
     try {
-      const [dispatchRes, vehicleRes, driverRes] = await Promise.all([
+      const [dispatchRes, vehicleRes, driverRes, reminderRes] = await Promise.all([
         apiClient.get('/dispatch'),
         apiClient.get('/vehicles'),
         apiClient.get('/drivers'),
+        apiClient.get('/maintenance-reminders?status=pending'),
       ])
       if (dispatchRes.data.code === 200) setRecords(dispatchRes.data.data || [])
       if (vehicleRes.data.code === 200) setVehicles(vehicleRes.data.data || [])
       if (driverRes.data.code === 200) setDrivers(driverRes.data.data || [])
+      if (reminderRes.data.code === 200) setMaintenanceReminders(reminderRes.data.data?.slice(0, 5) || [])
     } finally {
       setLoading(false)
     }
@@ -95,6 +116,42 @@ export default function Dispatch() {
           + 新建调度
         </button>
       </div>
+
+      {maintenanceReminders.length > 0 && (
+        <div className="bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200 rounded-xl p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-semibold text-orange-800 flex items-center gap-2">
+              🔔 待处理维保提醒
+              <span className="bg-orange-200 text-orange-700 text-xs px-2 py-0.5 rounded-full">
+                {maintenanceReminders.length}
+              </span>
+            </h3>
+            <Link
+              to="/maintenance"
+              className="text-sm text-orange-600 hover:text-orange-700 font-medium"
+            >
+              查看全部 →
+            </Link>
+          </div>
+          <div className="space-y-2">
+            {maintenanceReminders.map((reminder) => (
+              <div
+                key={reminder.id}
+                className={`flex items-center justify-between p-3 rounded-lg border ${priorityColorMap[reminder.priority]}`}
+              >
+                <div className="flex items-center gap-3">
+                  <span className="font-medium">{reminder.plate_number}</span>
+                  <span className="text-sm opacity-80">{reminder.maintenance_type}</span>
+                  <span className="text-sm">- {reminder.maintenance_item}</span>
+                </div>
+                <span className={`px-2 py-0.5 rounded text-xs font-medium ${priorityColorMap[reminder.priority]}`}>
+                  {reminder.priority === 'urgent' ? '紧急' : reminder.priority === 'high' ? '高优先级' : reminder.priority === 'medium' ? '中优先级' : '低优先级'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <DataTable columns={columns} data={records} loading={loading} />
 
@@ -159,4 +216,3 @@ export default function Dispatch() {
     </div>
   )
 }
-

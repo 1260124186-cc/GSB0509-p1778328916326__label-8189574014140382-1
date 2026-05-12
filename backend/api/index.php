@@ -319,6 +319,279 @@ try {
             }
             break;
             
+        case '/maintenance-plans':
+            $payload = verifyToken();
+            if ($method === 'GET') {
+                $stmt = getDB()->query("SELECT p.*, v.plate_number FROM vehicle_maintenance_plan p LEFT JOIN vehicle v ON p.vehicle_id = v.id ORDER BY p.created_at DESC");
+                response(200, 'success', $stmt->fetchAll());
+            } elseif ($method === 'POST') {
+                if (!checkPermission($payload['role'], 'dispatcher')) {
+                    response(403, '权限不足', null, 'FORBIDDEN');
+                }
+                
+                $requiredFields = ['vehicle_id', 'plan_type', 'maintenance_type', 'maintenance_item'];
+                foreach ($requiredFields as $field) {
+                    if (empty($input[$field])) {
+                        response(422, "字段 {$field} 不能为空", null, 'VALIDATION_ERROR');
+                    }
+                }
+                
+                $stmt = getDB()->prepare("INSERT INTO vehicle_maintenance_plan (plan_no, vehicle_id, plan_type, maintenance_type, maintenance_item, interval_mileage, interval_days, last_mileage, last_maintenance_date, next_mileage, next_maintenance_date, estimated_cost, remark, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $plan_no = 'MP' . date('YmdHis') . str_pad(rand(0, 99), 2, '0', STR_PAD_LEFT);
+                $next_mileage = (float)($input['last_mileage'] ?? 0) + (float)($input['interval_mileage'] ?? 0);
+                $next_date = null;
+                if (!empty($input['last_maintenance_date']) && !empty($input['interval_days'])) {
+                    $next_date = date('Y-m-d', strtotime($input['last_maintenance_date'] . ' + ' . (int)$input['interval_days'] . ' days'));
+                }
+                $stmt->execute([
+                    $plan_no,
+                    (int)$input['vehicle_id'],
+                    $input['plan_type'],
+                    $input['maintenance_type'],
+                    $input['maintenance_item'],
+                    (float)($input['interval_mileage'] ?? 0),
+                    (int)($input['interval_days'] ?? 0),
+                    (float)($input['last_mileage'] ?? 0),
+                    $input['last_maintenance_date'] ?? null,
+                    $next_mileage,
+                    $next_date,
+                    (float)($input['estimated_cost'] ?? 0),
+                    $input['remark'] ?? '',
+                    $input['status'] ?? 'active'
+                ]);
+                response(200, '创建成功', ['id' => (int)getDB()->lastInsertId()]);
+            }
+            break;
+            
+        case '/maintenance-plans/check':
+            $payload = verifyToken();
+            if ($method === 'POST') {
+                if (!checkPermission($payload['role'], 'dispatcher')) {
+                    response(403, '权限不足', null, 'FORBIDDEN');
+                }
+                
+                $db = getDB();
+                $plans = $db->query("SELECT p.*, v.mileage as current_mileage FROM vehicle_maintenance_plan p LEFT JOIN vehicle v ON p.vehicle_id = v.id WHERE p.status = 'active'")->fetchAll();
+                
+                $createdReminders = 0;
+                foreach ($plans as $plan) {
+                    $shouldRemind = false;
+                    $trigger_type = 'mileage';
+                    $priority = 'medium';
+                    
+                    if ($plan['plan_type'] === 'mileage' || $plan['plan_type'] === 'both') {
+                        $remaining = (float)$plan['next_mileage'] - (float)$plan['current_mileage'];
+                        if ($remaining <= 0) {
+                            $shouldRemind = true;
+                            $priority = 'urgent';
+                        } elseif ($remaining <= 500) {
+                            $shouldRemind = true;
+                            $priority = 'high';
+                        } elseif ($remaining <= 1000) {
+                            $shouldRemind = true;
+                            $priority = 'medium';
+                        }
+                    }
+                    
+                    if (!$shouldRemind && ($plan['plan_type'] === 'time' || $plan['plan_type'] === 'both')) {
+                        if (!empty($plan['next_maintenance_date'])) {
+                            $daysRemaining = strtotime($plan['next_maintenance_date']) - time();
+                            $daysRemaining = floor($daysRemaining / 86400);
+                            $trigger_type = 'time';
+                            if ($daysRemaining <= 0) {
+                                $shouldRemind = true;
+                                $priority = 'urgent';
+                            } elseif ($daysRemaining <= 7) {
+                                $shouldRemind = true;
+                                $priority = 'high';
+                            } elseif ($daysRemaining <= 30) {
+                                $shouldRemind = true;
+                                $priority = 'medium';
+                            }
+                        }
+                    }
+                    
+                    if ($shouldRemind) {
+                        $stmt = $db->prepare("SELECT id FROM vehicle_maintenance_reminder WHERE plan_id = ? AND status IN ('pending', 'in_progress')");
+                        $stmt->execute([$plan['id']]);
+                        if (!$stmt->fetch()) {
+                            $reminder_no = 'MR' . date('YmdHis') . str_pad(rand(0, 99), 2, '0', STR_PAD_LEFT);
+                            $stmt = $db->prepare("INSERT INTO vehicle_maintenance_reminder (reminder_no, vehicle_id, plan_id, maintenance_type, maintenance_item, trigger_type, current_mileage, threshold_mileage, due_date, estimated_cost, priority) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                            $stmt->execute([
+                                $reminder_no,
+                                $plan['vehicle_id'],
+                                $plan['id'],
+                                $plan['maintenance_type'],
+                                $plan['maintenance_item'],
+                                $trigger_type,
+                                $plan['current_mileage'],
+                                $plan['next_mileage'],
+                                $plan['next_maintenance_date'],
+                                $plan['estimated_cost'],
+                                $priority
+                            ]);
+                            $createdReminders++;
+                        }
+                    }
+                }
+                
+                response(200, '检查完成', ['created_reminders' => $createdReminders]);
+            }
+            break;
+            
+        case (preg_match('#/maintenance-plans/(\d+)#', $uri, $matches) ? true : false):
+            $planId = (int)$matches[1];
+            $payload = verifyToken();
+            
+            if ($method === 'PUT') {
+                if (!checkPermission($payload['role'], 'dispatcher')) {
+                    response(403, '权限不足', null, 'FORBIDDEN');
+                }
+                
+                $stmt = getDB()->prepare("UPDATE vehicle_maintenance_plan SET plan_type = ?, maintenance_type = ?, maintenance_item = ?, interval_mileage = ?, interval_days = ?, last_mileage = ?, last_maintenance_date = ?, next_mileage = ?, next_maintenance_date = ?, estimated_cost = ?, remark = ?, status = ? WHERE id = ?");
+                $next_mileage = (float)($input['last_mileage'] ?? 0) + (float)($input['interval_mileage'] ?? 0);
+                $next_date = null;
+                if (!empty($input['last_maintenance_date']) && !empty($input['interval_days'])) {
+                    $next_date = date('Y-m-d', strtotime($input['last_maintenance_date'] . ' + ' . (int)$input['interval_days'] . ' days'));
+                }
+                $stmt->execute([
+                    $input['plan_type'] ?? 'mileage',
+                    $input['maintenance_type'] ?? '',
+                    $input['maintenance_item'] ?? '',
+                    (float)($input['interval_mileage'] ?? 0),
+                    (int)($input['interval_days'] ?? 0),
+                    (float)($input['last_mileage'] ?? 0),
+                    $input['last_maintenance_date'] ?? null,
+                    $next_mileage,
+                    $next_date,
+                    (float)($input['estimated_cost'] ?? 0),
+                    $input['remark'] ?? '',
+                    $input['status'] ?? 'active',
+                    $planId
+                ]);
+                response(200, '更新成功');
+            } elseif ($method === 'DELETE') {
+                if (!checkPermission($payload['role'], 'admin')) {
+                    response(403, '权限不足', null, 'FORBIDDEN');
+                }
+                $stmt = getDB()->prepare("DELETE FROM vehicle_maintenance_plan WHERE id = ?");
+                $stmt->execute([$planId]);
+                response(200, '删除成功');
+            }
+            break;
+            
+        case '/maintenance-reminders':
+            $payload = verifyToken();
+            if ($method === 'GET') {
+                $status = $_GET['status'] ?? null;
+                $sql = "SELECT r.*, v.plate_number FROM vehicle_maintenance_reminder r LEFT JOIN vehicle v ON r.vehicle_id = v.id";
+                if ($status) {
+                    $stmt = getDB()->prepare($sql . " WHERE r.status = ? ORDER BY FIELD(r.priority, 'urgent', 'high', 'medium', 'low'), r.created_at DESC");
+                    $stmt->execute([$status]);
+                } else {
+                    $stmt = getDB()->query($sql . " ORDER BY FIELD(r.priority, 'urgent', 'high', 'medium', 'low'), r.created_at DESC");
+                }
+                response(200, 'success', $stmt->fetchAll());
+            } elseif ($method === 'POST') {
+                if (!checkPermission($payload['role'], 'dispatcher')) {
+                    response(403, '权限不足', null, 'FORBIDDEN');
+                }
+                
+                $requiredFields = ['vehicle_id', 'maintenance_type', 'maintenance_item', 'trigger_type'];
+                foreach ($requiredFields as $field) {
+                    if (empty($input[$field])) {
+                        response(422, "字段 {$field} 不能为空", null, 'VALIDATION_ERROR');
+                    }
+                }
+                
+                $stmt = getDB()->prepare("INSERT INTO vehicle_maintenance_reminder (reminder_no, vehicle_id, plan_id, maintenance_type, maintenance_item, trigger_type, current_mileage, threshold_mileage, due_date, estimated_cost, priority, remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $reminder_no = 'MR' . date('YmdHis') . str_pad(rand(0, 99), 2, '0', STR_PAD_LEFT);
+                $stmt->execute([
+                    $reminder_no,
+                    (int)$input['vehicle_id'],
+                    (int)($input['plan_id'] ?? 0) ?: null,
+                    $input['maintenance_type'],
+                    $input['maintenance_item'],
+                    $input['trigger_type'],
+                    (float)($input['current_mileage'] ?? 0),
+                    (float)($input['threshold_mileage'] ?? 0),
+                    $input['due_date'] ?? null,
+                    (float)($input['estimated_cost'] ?? 0),
+                    $input['priority'] ?? 'medium',
+                    $input['remark'] ?? ''
+                ]);
+                response(200, '创建成功', ['id' => (int)getDB()->lastInsertId()]);
+            }
+            break;
+            
+        case (preg_match('#/maintenance-reminders/(\d+)#', $uri, $matches) ? true : false):
+            $reminderId = (int)$matches[1];
+            $payload = verifyToken();
+            
+            if ($method === 'PUT') {
+                if (!checkPermission($payload['role'], 'dispatcher')) {
+                    response(403, '权限不足', null, 'FORBIDDEN');
+                }
+                
+                $stmt = getDB()->prepare("UPDATE vehicle_maintenance_reminder SET status = ?, handler_id = ?, handled_at = ?, remark = ? WHERE id = ?");
+                $handled_at = in_array($input['status'] ?? '', ['completed', 'dismissed']) ? date('Y-m-d H:i:s') : null;
+                $stmt->execute([
+                    $input['status'] ?? 'pending',
+                    (int)($input['handler_id'] ?? 0) ?: null,
+                    $handled_at,
+                    $input['remark'] ?? '',
+                    $reminderId
+                ]);
+                response(200, '更新成功');
+            } elseif ($method === 'DELETE') {
+                if (!checkPermission($payload['role'], 'admin')) {
+                    response(403, '权限不足', null, 'FORBIDDEN');
+                }
+                $stmt = getDB()->prepare("DELETE FROM vehicle_maintenance_reminder WHERE id = ?");
+                $stmt->execute([$reminderId]);
+                response(200, '删除成功');
+            }
+            break;
+            
+        case '/statistics/maintenance':
+            $payload = verifyToken();
+            $db = getDB();
+            $stats = [
+                'pending_reminders' => (int)$db->query("SELECT COUNT(*) FROM vehicle_maintenance_reminder WHERE status = 'pending'")->fetchColumn(),
+                'urgent_reminders' => (int)$db->query("SELECT COUNT(*) FROM vehicle_maintenance_reminder WHERE status = 'pending' AND priority = 'urgent'")->fetchColumn(),
+                'active_plans' => (int)$db->query("SELECT COUNT(*) FROM vehicle_maintenance_plan WHERE status = 'active'")->fetchColumn(),
+                'monthly_maintenance_cost' => (float)$db->query("SELECT COALESCE(SUM(total_cost), 0) FROM vehicle_maintenance WHERE MONTH(maintenance_date) = MONTH(CURDATE()) AND YEAR(maintenance_date) = YEAR(CURDATE())")->fetchColumn(),
+            ];
+            
+            $typeRows = $db->query("
+                SELECT maintenance_type as name, COUNT(*) as value
+                FROM vehicle_maintenance_reminder
+                WHERE status = 'pending'
+                GROUP BY maintenance_type
+                ORDER BY value DESC
+            ")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($typeRows as &$row) {
+                $row['value'] = (int)$row['value'];
+            }
+            $stats['reminder_by_type'] = $typeRows;
+            
+            $monthlyCostRows = $db->query("
+                SELECT DATE_FORMAT(maintenance_date, '%m月') as name,
+                       COALESCE(SUM(total_cost), 0) as value
+                FROM vehicle_maintenance
+                WHERE maintenance_date >= DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 5 MONTH), '%Y-%m-01')
+                  AND maintenance_date <= LAST_DAY(CURDATE())
+                GROUP BY DATE_FORMAT(maintenance_date, '%Y-%m'), DATE_FORMAT(maintenance_date, '%m月')
+                ORDER BY DATE_FORMAT(maintenance_date, '%Y-%m')
+            ")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($monthlyCostRows as &$row) {
+                $row['value'] = (float)$row['value'];
+            }
+            $stats['monthly_maintenance_costs'] = $monthlyCostRows;
+            
+            response(200, 'success', $stats);
+            break;
+            
         case '/health':
             response(200, 'OK', ['status' => 'healthy', 'time' => date('Y-m-d H:i:s')]);
             break;

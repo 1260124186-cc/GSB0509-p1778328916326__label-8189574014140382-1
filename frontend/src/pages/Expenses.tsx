@@ -22,9 +22,11 @@ interface Vehicle {
 const expenseTypeMap: Record<string, string> = {
   insurance: '保险费',
   annual_review: '年检费',
+  fuel: '加油费',
+  maintenance: '维保费',
   toll: '过路费',
   parking: '停车费',
-  repair: '违章罚款',
+  repair: '维修费',
   other: '其他',
 }
 
