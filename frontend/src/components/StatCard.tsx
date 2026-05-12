@@ -5,7 +5,7 @@ interface StatCardProps {
   title: string
   value: number | string
   icon: string
-  color?: 'blue' | 'green' | 'yellow' | 'red' | 'purple'
+  color?: 'blue' | 'green' | 'yellow' | 'red' | 'purple' | 'orange'
   loading?: boolean
 }
 
@@ -15,6 +15,7 @@ const colorMap = {
   yellow: 'from-amber-500 to-amber-600',
   red: 'from-red-500 to-red-600',
   purple: 'from-purple-500 to-purple-600',
+  orange: 'from-orange-500 to-orange-600',
 }
 
 export default function StatCard({

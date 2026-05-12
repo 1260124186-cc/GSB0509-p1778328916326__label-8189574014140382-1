@@ -290,4 +290,63 @@ INSERT INTO `vehicle_expense` (`expense_no`, `vehicle_id`, `expense_type`, `expe
 ('EXP202601002', 3, 'toll', CURDATE(), 280.00, '高速过路费'),
 ('EXP202601003', 2, 'parking', CURDATE(), 150.00, '停车费');
 
+-- 维保计划表
+DROP TABLE IF EXISTS `vehicle_maintenance_plan`;
+CREATE TABLE `vehicle_maintenance_plan` (
+    `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `plan_no` VARCHAR(50) NOT NULL UNIQUE,
+    `vehicle_id` INT NOT NULL,
+    `plan_type` ENUM('mileage', 'time', 'both') NOT NULL DEFAULT 'mileage',
+    `maintenance_type` VARCHAR(100) NOT NULL,
+    `maintenance_item` VARCHAR(200) NOT NULL,
+    `interval_mileage` DECIMAL(10,2) DEFAULT 0,
+    `interval_days` INT DEFAULT 0,
+    `last_mileage` DECIMAL(10,2) DEFAULT 0,
+    `last_maintenance_date` DATE,
+    `next_mileage` DECIMAL(10,2) DEFAULT 0,
+    `next_maintenance_date` DATE,
+    `estimated_cost` DECIMAL(10,2) DEFAULT 0,
+    `remark` VARCHAR(500),
+    `status` ENUM('active', 'inactive') DEFAULT 'active',
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 维护提醒表
+DROP TABLE IF EXISTS `vehicle_maintenance_reminder`;
+CREATE TABLE `vehicle_maintenance_reminder` (
+    `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `reminder_no` VARCHAR(50) NOT NULL UNIQUE,
+    `vehicle_id` INT NOT NULL,
+    `plan_id` INT,
+    `maintenance_type` VARCHAR(100) NOT NULL,
+    `maintenance_item` VARCHAR(200) NOT NULL,
+    `trigger_type` ENUM('mileage', 'time') NOT NULL,
+    `current_mileage` DECIMAL(10,2) DEFAULT 0,
+    `threshold_mileage` DECIMAL(10,2) DEFAULT 0,
+    `due_date` DATE,
+    `estimated_cost` DECIMAL(10,2) DEFAULT 0,
+    `priority` ENUM('low', 'medium', 'high', 'urgent') DEFAULT 'medium',
+    `status` ENUM('pending', 'in_progress', 'completed', 'dismissed') DEFAULT 'pending',
+    `handler_id` INT,
+    `handled_at` DATETIME,
+    `remark` VARCHAR(500),
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 插入维保计划示例数据
+INSERT INTO `vehicle_maintenance_plan` (`plan_no`, `vehicle_id`, `plan_type`, `maintenance_type`, `maintenance_item`, `interval_mileage`, `interval_days`, `last_mileage`, `last_maintenance_date`, `next_mileage`, `next_maintenance_date`, `estimated_cost`, `status`) VALUES
+('MP202501001', 1, 'mileage', '常规保养', '更换机油、机滤', 5000, 0, 50000, '2025-08-15', 55000, NULL, 600.00, 'active'),
+('MP202501002', 1, 'time', '年检', '年度车辆检验', 0, 365, 0, '2025-01-10', 0, '2026-01-10', 300.00, 'active'),
+('MP202501003', 2, 'mileage', '常规保养', '更换机油、机滤、空滤', 5000, 0, 35000, '2025-09-20', 40000, NULL, 800.00, 'active'),
+('MP202501004', 3, 'mileage', '大保养', '全面检查、更换变速箱油', 10000, 0, 110000, '2025-07-01', 120000, NULL, 2500.00, 'active'),
+('MP202501005', 4, 'time', '保险续保', '交强险+商业险', 0, 365, 0, '2025-02-28', 0, '2026-02-28', 3500.00, 'active');
+
+-- 插入维保提醒示例数据
+INSERT INTO `vehicle_maintenance_reminder` (`reminder_no`, `vehicle_id`, `plan_id`, `maintenance_type`, `maintenance_item`, `trigger_type`, `current_mileage`, `threshold_mileage`, `due_date`, `estimated_cost`, `priority`, `status`) VALUES
+('MR202601001', 1, 1, '常规保养', '更换机油、机滤', 'mileage', 52000, 55000, NULL, 600.00, 'medium', 'pending'),
+('MR202601002', 3, 4, '大保养', '全面检查、更换变速箱油', 'mileage', 120000, 120000, NULL, 2500.00, 'urgent', 'pending'),
+('MR202601003', 4, 5, '保险续保', '交强险+商业险', 'time', 0, 0, '2026-02-28', 3500.00, 'high', 'pending');
+
 SET FOREIGN_KEY_CHECKS = 1;

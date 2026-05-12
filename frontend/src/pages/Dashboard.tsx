@@ -25,6 +25,8 @@ interface DashboardStats {
   pending_requests: number
   monthly_expense: number
   monthly_expenses: { name: string; value: number }[]
+  pending_reminders?: number
+  urgent_reminders?: number
 }
 
 const COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444']
@@ -39,9 +41,17 @@ export default function Dashboard() {
 
   const fetchStats = async () => {
     try {
-      const res = await apiClient.get('/statistics/dashboard')
-      if (res.data.code === 200) {
-        setStats(res.data.data)
+      const [dashboardRes, maintenanceRes] = await Promise.all([
+        apiClient.get('/statistics/dashboard'),
+        apiClient.get('/statistics/maintenance'),
+      ])
+      if (dashboardRes.data.code === 200) {
+        const combinedStats = {
+          ...dashboardRes.data.data,
+          pending_reminders: maintenanceRes.data.code === 200 ? maintenanceRes.data.data.pending_reminders : 0,
+          urgent_reminders: maintenanceRes.data.code === 200 ? maintenanceRes.data.data.urgent_reminders : 0,
+        }
+        setStats(combinedStats)
       }
     } finally {
       setLoading(false)
@@ -67,7 +77,7 @@ export default function Dashboard() {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-gray-800">仪表盘</h1>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         <StatCard
           title="车辆总数"
           value={stats?.total_vehicles || 0}
@@ -91,6 +101,18 @@ export default function Dashboard() {
           value={stats?.available_vehicles || 0}
           icon="✅"
           color="purple"
+        />
+        <StatCard
+          title="待处理提醒"
+          value={stats?.pending_reminders || 0}
+          icon="🔔"
+          color="orange"
+        />
+        <StatCard
+          title="紧急提醒"
+          value={stats?.urgent_reminders || 0}
+          icon="🚨"
+          color="red"
         />
       </div>
 
@@ -135,4 +157,3 @@ export default function Dashboard() {
     </div>
   )
 }
-
